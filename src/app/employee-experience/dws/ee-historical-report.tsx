@@ -212,13 +212,10 @@ export function EEHistoricalReport({
    * to draw as a thin blue line on Score Over Time. Enabled for TSI. */
   statementOverlay?: boolean;
 }) {
-  const { client, scale, departments, campaigns, indexes, orgResponsesByCampaign, overallSeries } = data;
+  const { client, scale, departments, campaigns: allCampaigns, indexes, orgResponsesByCampaign, overallSeries } = data;
   const exportRegistry = useVisualExportRegistry();
   const registryActive = useVisualRegistryActive();
   const registryOn = registryActive && Boolean(exportRegistry);
-  // With a single campaign there is no movement to chart, so the Score Over Time
-  // trend and all delta (Delta Last / Delta All) signifiers are suppressed.
-  const hasComparison = campaigns.length > 1;
   const scoreColor = makeGradientColor(scale.min, scale.max);
   const [deptId, setDeptId] = usePersistedDashboardFilter(filterPersistenceKey, "deptId", ALL);
   const [focus, setFocus] = usePersistedDashboardFilter(
@@ -229,6 +226,21 @@ export function EEHistoricalReport({
   const isAll = deptId === ALL;
   const [overlayStatementId, setOverlayStatementId] = useState<string | null>(null);
   const dept = departments.find((item) => item.id === deptId) ?? departments[0];
+  // A department that did not exist in an early campaign has no data there, not a
+  // zero. Drop those campaigns from the department view so the trend, Delta All
+  // and the tables only span the waves this group actually took part in.
+  const campaigns = useMemo(
+    () =>
+      isAll
+        ? allCampaigns
+        : allCampaigns.filter(
+            (campaign) => Number(dept?.responsesByCampaign?.[campaign.id] ?? 0) > 0
+          ),
+    [allCampaigns, isAll, dept]
+  );
+  // With a single campaign there is no movement to chart, so the Score Over Time
+  // trend and all delta (Delta Last / Delta All) signifiers are suppressed.
+  const hasComparison = campaigns.length > 1;
   const first = campaigns[0];
   const last = campaigns[campaigns.length - 1];
   const focusIndex = focus === ALL ? null : indexes.find((index) => index.id === focus);
