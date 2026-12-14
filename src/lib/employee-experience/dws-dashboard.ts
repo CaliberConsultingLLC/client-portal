@@ -998,20 +998,29 @@ function parseStatements(statementsCsvText: string): {
     });
     commentMap = assignment;
   } else {
-    commentMap = {
-      strengths: findIds(["strength", "great", "positive"]).length
-        ? findIds(["strength", "great", "positive"])
-        : [...COMMENT_ID_CANDIDATES.strengths],
-      improvement: findIds(["improv", "change", "suggest", "different", "better"]).length
-        ? findIds(["improv", "change", "suggest", "different", "better"])
-        : [...COMMENT_ID_CANDIDATES.improvement],
-      supervisor: findIds(["supervisor", "manager", "leader"]).length
-        ? findIds(["supervisor", "manager", "leader"])
-        : [...COMMENT_ID_CANDIDATES.supervisor],
-      acquisition: findIds(["acquisition"]).length
-        ? findIds(["acquisition"])
-        : [...COMMENT_ID_CANDIDATES.acquisition],
+    // Keyword match every key first. Some clients phrase the "strengths" question as
+    // "What is the best aspect of being an employee here?" with no literal "strength",
+    // "great", or "positive" substring — that used to fall through to the hardcoded
+    // COMMENT_ID_CANDIDATES fallback, which collided with whatever item the "improvement"
+    // keywords legitimately matched (e.g. CSG's item 47 contains both "change" and
+    // "improve", so it matched "improvement" directly while "strengths" fell back to the
+    // same id), producing two identical sections and leaving the real "best aspect"
+    // item (48) unused. Match keywords for every key up front, then only let a key fall
+    // back to its hardcoded candidates if those ids weren't already claimed by another
+    // key's real keyword match.
+    const keywordMatches: CommentIdMap = {
+      strengths: findIds(["strength", "great", "positive", "best aspect", "favorite", "enjoy"]),
+      improvement: findIds(["improv", "change", "suggest", "different", "better"]),
+      supervisor: findIds(["supervisor", "manager", "leader"]),
+      acquisition: findIds(["acquisition"]),
     };
+    const claimedIds = new Set<number>(Object.values(keywordMatches).flat());
+    const keyOrder: Array<keyof CommentIdMap> = ["strengths", "improvement", "supervisor", "acquisition"];
+    commentMap = { strengths: [], improvement: [], supervisor: [], acquisition: [] };
+    keyOrder.forEach((key) => {
+      const matched = keywordMatches[key];
+      commentMap[key] = matched.length ? matched : COMMENT_ID_CANDIDATES[key].filter((id) => !claimedIds.has(id));
+    });
   }
 
   return { scoring, commentMap };
